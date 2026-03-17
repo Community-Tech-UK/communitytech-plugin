@@ -10,6 +10,7 @@
  *   POST /wp-json/communitytech/v1/siteseo/post/{id}    → update SEO meta for a post
  *   GET  /wp-json/communitytech/v1/siteseo/audit        → audit SEO completeness
  *   GET  /wp-json/communitytech/v1/siteseo/settings     → read global SiteSEO config
+ *   POST /wp-json/communitytech/v1/siteseo/settings     → update global SiteSEO config
  *
  * @package CommunityTech
  */
@@ -21,6 +22,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class CommunityTech_Module_Siteseo extends CommunityTech_Module_Base {
 
 	private const REST_NAMESPACE = 'communitytech/v1';
+	private const SETTINGS_OPTION_MAP = [
+		'titles'      => 'siteseo_titles_option_name',
+		'social'      => 'siteseo_social_option_name',
+		'toggle'      => 'siteseo_toggle',
+		'xml_sitemap' => 'siteseo_xml_sitemap_option_name',
+	];
 
 	/**
 	 * Meta key mapping: friendly name => actual meta key
@@ -161,11 +168,18 @@ class CommunityTech_Module_Siteseo extends CommunityTech_Module_Base {
 			],
 		] );
 
-		// GET /siteseo/settings
+		// GET/POST /siteseo/settings
 		register_rest_route( self::REST_NAMESPACE, '/siteseo/settings', [
-			'methods'             => 'GET',
-			'callback'            => [ $this, 'get_settings' ],
-			'permission_callback' => [ $this, 'check_read_permissions' ],
+			[
+				'methods'             => 'GET',
+				'callback'            => [ $this, 'get_settings' ],
+				'permission_callback' => [ $this, 'check_read_permissions' ],
+			],
+			[
+				'methods'             => 'POST',
+				'callback'            => [ $this, 'update_settings' ],
+				'permission_callback' => [ $this, 'check_write_permissions' ],
+			],
 		] );
 	}
 
@@ -400,6 +414,84 @@ class CommunityTech_Module_Siteseo extends CommunityTech_Module_Base {
 		return new WP_REST_Response( [
 			'success'  => true,
 			'settings' => $settings,
+		], 200 );
+	}
+
+	/**
+	 * POST /siteseo/settings
+	 *
+	 * Update whitelisted global SiteSEO option groups.
+	 *
+	 * The request body can include any subset of:
+	 * - titles
+	 * - social
+	 * - toggle
+	 * - xml_sitemap
+	 *
+	 * Each group is merged into the existing option array to avoid clobbering
+	 * unrelated settings managed in the SiteSEO UI.
+	 *
+	 * @param WP_REST_Request $request
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function update_settings( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+
+		if ( empty( $body ) || ! is_array( $body ) ) {
+			return new WP_Error(
+				'invalid_request',
+				'Request body must be a JSON object with one or more SiteSEO settings groups.',
+				[ 'status' => 400 ]
+			);
+		}
+
+		$updated_groups = [];
+		$ignored_groups = [];
+
+		foreach ( $body as $group => $value ) {
+			if ( ! isset( self::SETTINGS_OPTION_MAP[ $group ] ) ) {
+				$ignored_groups[] = $group;
+				continue;
+			}
+
+			if ( ! is_array( $value ) ) {
+				return new WP_Error(
+					'invalid_settings_group',
+					sprintf( 'The "%s" settings group must be an object.', $group ),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$option_name      = self::SETTINGS_OPTION_MAP[ $group ];
+			$current_settings = get_option( $option_name, [] );
+			if ( ! is_array( $current_settings ) ) {
+				$current_settings = [];
+			}
+
+			$merged_settings = array_replace_recursive( $current_settings, $value );
+			update_option( $option_name, $merged_settings );
+			$updated_groups[] = $group;
+		}
+
+		if ( empty( $updated_groups ) ) {
+			return new WP_Error(
+				'no_valid_settings_groups',
+				'No valid SiteSEO settings groups were provided. Allowed groups: titles, social, toggle, xml_sitemap.',
+				[ 'status' => 400 ]
+			);
+		}
+
+		return new WP_REST_Response( [
+			'success'        => true,
+			'message'        => 'SiteSEO settings updated successfully.',
+			'updated_groups' => $updated_groups,
+			'ignored_groups' => $ignored_groups,
+			'settings'       => [
+				'titles'      => get_option( 'siteseo_titles_option_name', [] ),
+				'social'      => get_option( 'siteseo_social_option_name', [] ),
+				'toggle'      => get_option( 'siteseo_toggle', [] ),
+				'xml_sitemap' => get_option( 'siteseo_xml_sitemap_option_name', [] ),
+			],
 		], 200 );
 	}
 

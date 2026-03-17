@@ -4,7 +4,7 @@ Tags: elementor, mcp, automation, rest-api, workflow
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 8.0
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ CommunityTech Workflow is a modular companion plugin that bridges WordPress/Elem
 * **Elementor Kit Settings** — Exposes global colors, typography, and theme style via REST API endpoints, enabling programmatic read/write of the Elementor design system.
 * **Elementor CSS Manager** — Regenerate Elementor CSS files after programmatic page data updates.
 * **Elementor Widget Registry** — Discover all registered widgets, their controls, content fields, and categories via REST API.
-* **SiteSEO** — Read and update SEO metadata per post/page, audit SEO completeness across the site, and read global SiteSEO settings.
+* **SiteSEO** — Read and update SEO metadata per post/page, audit SEO completeness across the site, and read/update global SiteSEO settings.
 * **Elementor Render Rebuild** — Force Elementor to rebuild rendered HTML (post_content) after programmatic data updates via REST API.
 * **WP Options** — Read, update, and delete wp_options entries via REST API (admin only).
 
@@ -63,6 +63,7 @@ All endpoints require authentication (Application Passwords or cookie auth).
 * `POST /wp-json/communitytech/v1/siteseo/post/<id>`    — Update SEO meta for a post/page
 * `GET  /wp-json/communitytech/v1/siteseo/audit`        — Audit SEO completeness across posts
 * `GET  /wp-json/communitytech/v1/siteseo/settings`     — Read global SiteSEO configuration
+* `POST /wp-json/communitytech/v1/siteseo/settings`     — Update global SiteSEO configuration
 
 = Elementor Render =
 
@@ -75,6 +76,9 @@ All endpoints require authentication (Application Passwords or cookie auth).
 * `DELETE /wp-json/communitytech/v1/options`                  — Delete options (body: `{"names":["opt1","opt2"]}`)
 
 == Changelog ==
+
+= 1.4.2 =
+* Add: Writable SiteSEO global settings endpoint (POST /siteseo/settings) with whitelisted option-group updates.
 
 = 1.4.1 =
 * Add: Option search endpoint (GET /options/search?pattern=...) for querying wp_options by LIKE pattern.
