@@ -30,6 +30,7 @@ class CommunityTech_Module_Updates extends CommunityTech_Module_Base {
 	private const SAVE_DIR       = 'communitytech-rollback';
 	private const LOCK           = 'communitytech_updates';
 	private const LOCK_TIMEOUT   = 15 * MINUTE_IN_SECONDS;
+	private const CACHE_OPTION   = 'communitytech_elementor_cache_clear';
 
 	public function get_name(): string {
 		return 'Updates';
@@ -48,6 +49,7 @@ class CommunityTech_Module_Updates extends CommunityTech_Module_Base {
 		add_filter( 'automatic_updater_disabled', function ( $disabled ) {
 			return $disabled || (int) get_option( self::LOCK . '.lock' ) > time() - self::LOCK_TIMEOUT;
 		} );
+		add_action( 'wp_loaded', [ $this, 'clear_elementor_cache_if_due' ] );
 	}
 
 	public function get_info(): array {
@@ -171,9 +173,10 @@ class CommunityTech_Module_Updates extends CommunityTech_Module_Base {
 				'version'   => get_bloginfo( 'version' ),
 				'available' => array_values( array_unique( $core_offers ) ),
 			],
-			'php'     => PHP_VERSION,
-			'plugins' => $plugins,
-			'themes'  => $themes,
+			'php'             => PHP_VERSION,
+			'plugins'         => $plugins,
+			'themes'          => $themes,
+			'elementor_cache' => get_option( self::CACHE_OPTION, null ), // The last clear after a rollback.
 		], 200 );
 	}
 
@@ -335,28 +338,74 @@ class CommunityTech_Module_Updates extends CommunityTech_Module_Base {
 				: $partner;
 		}
 
-		$result['elementor_cache'] = $this->clear_elementor_cache();
+		// Elementor stores rendered widget output and CSS. After a rollback those can still hold what the
+		// newer version produced (for example an empty widget), and swapping files back does not clear
+		// them, unlike a real update. They are cleared at the start of the next request: this request still
+		// runs the code that was just replaced, so clearing here fails when Elementor itself was rolled back.
+		// The id lets a caller match this rollback to the outcome GET /updates reports later.
+		$result['elementor_cache'] = [ 'status' => 'due', 'id' => wp_generate_uuid4(), 'requested' => time() ];
+		update_option( self::CACHE_OPTION, $result['elementor_cache'], true ); // Read on every request, so autoloaded.
 
 		return new WP_REST_Response( $result, 200 );
 	}
 
 	/**
-	 * Elementor stores rendered widget output and CSS. After a rollback those can still hold
-	 * what the newer version produced (for example an empty widget), and swapping files back
-	 * does not clear them, unlike a real update. Clear them so pages rebuild with the restored code.
-	 *
-	 * @return string "cleared", "not installed", or the error message.
+	 * Runs on every request once WordPress has loaded; does nothing unless a rollback asked for a clear.
+	 * The outcome stays in the option, so the update routine can read it from GET /updates:
+	 * "cleared", "not active", "error: ...", or "clearing" if the clear never finished.
 	 */
-	private function clear_elementor_cache(): string {
-		if ( ! class_exists( '\Elementor\Plugin' ) || ! isset( \Elementor\Plugin::$instance->files_manager ) ) {
-			return 'not installed';
+	public function clear_elementor_cache_if_due(): void {
+		$state = get_option( self::CACHE_OPTION );
+		if ( ! is_array( $state ) || 'due' !== ( $state['status'] ?? '' ) ) {
+			return;
 		}
-		try {
-			\Elementor\Plugin::$instance->files_manager->clear_cache();
-			return 'cleared';
-		} catch ( \Throwable $e ) {
-			return 'error: ' . $e->getMessage();
+		$loaded = class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager );
+		if ( ! $loaded && $this->elementor_active() ) {
+			return; // Active, but unloaded for this request (some speed plugins do that); a later request clears.
 		}
+		// Only one request does the clear: it claims it by switching the stored state from due to clearing.
+		$claimed = [ 'status' => 'clearing' ] + $state;
+		if ( ! $this->swap_cache_state( $state, $claimed ) ) {
+			return;
+		}
+		if ( ! $loaded ) {
+			$state['status'] = 'not active';
+		} else {
+			try {
+				\Elementor\Plugin::$instance->files_manager->clear_cache();
+				$state['status'] = 'cleared';
+			} catch ( \Throwable $e ) {
+				$state['status'] = 'error: ' . $e->getMessage();
+				error_log( 'CommunityTech: clearing the Elementor cache after a rollback failed: ' . $e->getMessage() );
+			}
+		}
+		$state['done'] = time();
+		// If a newer rollback asked for another clear meanwhile, its request stands and this result is dropped.
+		$this->swap_cache_state( $claimed, $state );
+	}
+
+	/**
+	 * Replaces the stored state only if it still is $from, checked in the database itself, so requests
+	 * running at the same time (or reading a stale object cache) cannot overwrite each other.
+	 */
+	private function swap_cache_state( array $from, array $to ): bool {
+		global $wpdb;
+		$changed = $wpdb->update(
+			$wpdb->options,
+			[ 'option_value' => maybe_serialize( $to ) ],
+			[ 'option_name' => self::CACHE_OPTION, 'option_value' => maybe_serialize( $from ) ]
+		);
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( self::CACHE_OPTION, 'options' );
+		return 1 === $changed;
+	}
+
+	private function elementor_active(): bool {
+		$active = (array) get_option( 'active_plugins', [] );
+		if ( is_multisite() ) {
+			$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) );
+		}
+		return in_array( 'elementor/elementor.php', $active, true );
 	}
 
 	/**

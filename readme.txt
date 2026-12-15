@@ -4,7 +4,7 @@ Tags: elementor, mcp, automation, rest-api, workflow
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,9 +84,12 @@ All endpoints require authentication (Application Passwords or cookie auth).
 * `POST /wp-json/communitytech/v1/updates/plugin/rollback`  — Put back the copy saved before the last update
 * `POST /wp-json/communitytech/v1/updates/theme/rollback`   — Put back the copy saved before the last update
 
-Requires the `update_plugins` and `update_themes` capabilities. Only one update or rollback runs at a time on a site (others get HTTP 409). `GET /updates` returns HTTP 502 if WordPress.org could not be reached, rather than an empty list. One saved copy is kept per plugin or theme. Before updating a plugin, its partner plugin is saved too (the installed plugin whose folder name it extends, e.g. `gosmtp` for `gosmtp-pro`, `elementor` for `elementor-pro`); if the update changes the partner, that copy is kept and rolling back the plugin also rolls back the partner. Any other plugin or theme whose version changed during an update is listed under `also_changed`. A rollback reply lists partner rollbacks under `partners`; a partner that could not be put back has an `error` there while the reply is still HTTP 200. After a rollback Elementor's cache (stored widget output and CSS) is cleared, because otherwise pages can keep showing what the newer version rendered; the reply's `elementor_cache` says `cleared`, `not installed` or the error. Rolling back restores files only; database changes made by the newer version are not undone, so use a full backup if a rollback alone does not fix the site.
+Requires the `update_plugins` and `update_themes` capabilities. Only one update or rollback runs at a time on a site (others get HTTP 409). `GET /updates` returns HTTP 502 if WordPress.org could not be reached, rather than an empty list. One saved copy is kept per plugin or theme. Before updating a plugin, its partner plugin is saved too (the installed plugin whose folder name it extends, e.g. `gosmtp` for `gosmtp-pro`, `elementor` for `elementor-pro`); if the update changes the partner, that copy is kept and rolling back the plugin also rolls back the partner. Any other plugin or theme whose version changed during an update is listed under `also_changed`. A rollback reply lists partner rollbacks under `partners`; a partner that could not be put back has an `error` there while the reply is still HTTP 200. After a rollback Elementor's cache (stored widget output and CSS) is cleared, because otherwise pages can keep showing what the newer version rendered. The clear runs at the start of the next request to the site that loads Elementor (the rollback request itself still runs the replaced code), and only one request does it. The rollback reply's `elementor_cache` is an object (it was a string in 1.6.1): `{"status":"due","id":"…","requested":<time>}`. `GET /updates` reports the latest one under `elementor_cache` (`null` before any rollback) with the same `id`, a `status` of `cleared`, `not active`, `error: …`, `due` (not yet run) or `clearing` (started but never finished), and `done` (time) once finished. On multisite only the site whose endpoint was called is cleared. Rolling back restores files only; database changes made by the newer version are not undone, so use a full backup if a rollback alone does not fix the site.
 
 == Changelog ==
+
+= 1.6.2 =
+* Fix: the Elementor cache clear after a rollback now runs on the next request. Clearing inside the rollback request failed when Elementor itself had just been rolled back. The rollback reply's `elementor_cache` is now an object (it was a string), and `GET /updates` reports the outcome.
 
 = 1.6.1 =
 * Fix: a rollback now clears Elementor's cache, so pages stop showing widget output from the version that was rolled back.
