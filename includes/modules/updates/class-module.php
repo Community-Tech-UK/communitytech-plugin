@@ -335,7 +335,28 @@ class CommunityTech_Module_Updates extends CommunityTech_Module_Base {
 				: $partner;
 		}
 
+		$result['elementor_cache'] = $this->clear_elementor_cache();
+
 		return new WP_REST_Response( $result, 200 );
+	}
+
+	/**
+	 * Elementor stores rendered widget output and CSS. After a rollback those can still hold
+	 * what the newer version produced (for example an empty widget), and swapping files back
+	 * does not clear them, unlike a real update. Clear them so pages rebuild with the restored code.
+	 *
+	 * @return string "cleared", "not installed", or the error message.
+	 */
+	private function clear_elementor_cache(): string {
+		if ( ! class_exists( '\Elementor\Plugin' ) || ! isset( \Elementor\Plugin::$instance->files_manager ) ) {
+			return 'not installed';
+		}
+		try {
+			\Elementor\Plugin::$instance->files_manager->clear_cache();
+			return 'cleared';
+		} catch ( \Throwable $e ) {
+			return 'error: ' . $e->getMessage();
+		}
 	}
 
 	/**
