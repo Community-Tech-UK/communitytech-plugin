@@ -1,10 +1,10 @@
 === CommunityTech Workflow ===
 Contributors: communitytech
 Tags: elementor, mcp, automation, rest-api, workflow
-Requires at least: 6.0
-Tested up to: 6.9
+Requires at least: 6.2
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.4.2
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,6 +22,7 @@ CommunityTech Workflow is a modular companion plugin that bridges WordPress/Elem
 * **SiteSEO** — Read and update SEO metadata per post/page, audit SEO completeness across the site, and read/update global SiteSEO settings.
 * **Elementor Render Rebuild** — Force Elementor to rebuild rendered HTML (post_content) after programmatic data updates via REST API.
 * **WP Options** — Read, update, and delete wp_options entries via REST API (admin only).
+* **Updates** — Update plugins and themes one at a time via REST API. The current copy is zipped into `wp-content/communitytech-rollback/` before each update, so the update can be undone in seconds. That folder is closed to visitors on Apache, LiteSpeed and IIS; on nginx it relies on unguessable file names.
 
 The plugin uses an auto-discovery module system. Drop a new module folder into `includes/modules/` and it will be picked up automatically.
 
@@ -75,7 +76,24 @@ All endpoints require authentication (Application Passwords or cookie auth).
 * `POST   /wp-json/communitytech/v1/options`                 — Update options (body: `{"options":{"key":"value"}}`)
 * `DELETE /wp-json/communitytech/v1/options`                  — Delete options (body: `{"names":["opt1","opt2"]}`)
 
+= Updates =
+
+* `GET  /wp-json/communitytech/v1/updates`                  — Fresh list of plugin, theme and core updates, with any saved copy
+* `POST /wp-json/communitytech/v1/updates/plugin`           — Save the current copy, then update (body: `{"item":"elementor/elementor.php"}`)
+* `POST /wp-json/communitytech/v1/updates/theme`            — Save the current copy, then update (body: `{"item":"hello-elementor"}`)
+* `POST /wp-json/communitytech/v1/updates/plugin/rollback`  — Put back the copy saved before the last update
+* `POST /wp-json/communitytech/v1/updates/theme/rollback`   — Put back the copy saved before the last update
+
+Requires the `update_plugins` and `update_themes` capabilities. Only one update or rollback runs at a time on a site (others get HTTP 409). `GET /updates` returns HTTP 502 if WordPress.org could not be reached, rather than an empty list. One saved copy is kept per plugin or theme. Before updating a plugin, its partner plugin is saved too (the installed plugin whose folder name it extends, e.g. `gosmtp` for `gosmtp-pro`, `elementor` for `elementor-pro`); if the update changes the partner, that copy is kept and rolling back the plugin also rolls back the partner. Any other plugin or theme whose version changed during an update is listed under `also_changed`. A rollback reply lists partner rollbacks under `partners`; a partner that could not be put back has an `error` there while the reply is still HTTP 200. Rolling back restores files only; database changes made by the newer version are not undone, so use a full backup if a rollback alone does not fix the site.
+
 == Changelog ==
+
+= 1.6.0 =
+* New: Updates module — update plugins and themes one at a time via REST API, keeping the previous copy so an update can be rolled back.
+* Requires WordPress 6.2 or later.
+
+= 1.5.0 =
+* New: Redirects module — 301 redirects managed via the communitytech_redirects option.
 
 = 1.4.2 =
 * Add: Writable SiteSEO global settings endpoint (POST /siteseo/settings) with whitelisted option-group updates.

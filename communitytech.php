@@ -3,13 +3,13 @@
  * Plugin Name: CommunityTech Workflow
  * Plugin URI:  https://communitytech.co.uk
  * Description: Companion plugin for CommunityTech automation — exposes REST API endpoints for MCP integrations, Elementor global settings, and future workflow tooling.
- * Version:     1.5.0
+ * Version:     1.6.0
  * Author:      CommunityTech
  * Author URI:  https://communitytech.co.uk
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: communitytech
- * Requires at least: 6.0
+ * Requires at least: 6.2
  * Requires PHP: 8.0
  */
 
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants
-define( 'COMMUNITYTECH_VERSION', '1.5.0' );
+define( 'COMMUNITYTECH_VERSION', '1.6.0' );
 define( 'COMMUNITYTECH_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'COMMUNITYTECH_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'COMMUNITYTECH_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
